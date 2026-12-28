@@ -1,0 +1,78 @@
+name: Build GKI KernelSU kernel
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk /opt/ghc
+          df -h /
+      - name: Install toolchain (clang 19 + lld + qemu)
+        run: |
+          wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh
+          chmod +x /tmp/llvm.sh
+          sudo /tmp/llvm.sh 19
+          sudo apt-get install -y --no-install-recommends \
+            bc bison flex libssl-dev libelf-dev dwarves cpio xz-utils zstd lz4 \
+            device-tree-compiler gcc-aarch64-linux-gnu qemu-system-arm zip unzip
+          for t in clang ld.lld llvm-objcopy llvm-ar llvm-nm llvm-strip llvm-readelf; do
+            sudo ln -sf /usr/bin/$t-19 /usr/local/bin/$t || true
+          done
+          clang --version; ld.lld --version
+      - name: Build kernel (android16-6.12 + KernelSU v3.3.2)
+        run: bash scripts/build-kernel.sh
+      - name: Make initramfs
+        run: bash scripts/make-initramfs.sh
+      - name: QEMU smoke test (kernel boot + KernelSU flag)
+        run: |
+          timeout 300 qemu-system-aarch64 -machine virt -cpu cortex-a72 \
+            -m 2048 -smp 4 -kernel out/Image -initrd out/initramfs.cpio.gz \
+            -nographic -append "console=ttyAMA0 loglevel=7" \
+            2>&1 | tee out/qemu-smoke.log || true
+          grep -a "welcome to KernelSU" out/qemu-smoke.log
+          grep -a "KSU_VM_TEST_DONE" out/qemu-smoke.log
+      - name: Build skeleton APK
+        run: |
+          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+          ls "$ANDROID_SDK_ROOT/platforms" || sudo apt-get install -y android-sdk
+          bash scripts/build-apk.sh
+      - name: Package
+        run: |
+          tar -czf out/android16-ksu-vm-scripts.tar.gz scripts config app docs README.md
+          cd out && sha256sum Image Image.gz initramfs.cpio.gz android16-ksu-vm.apk > SHA256SUMS
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android16-ksu-vm
+          path: |
+            out/Image
+            out/Image.gz
+            out/kernel.config
+            out/initramfs.cpio.gz
+            out/android16-ksu-vm.apk
+            out/android16-ksu-vm-scripts.tar.gz
+            out/qemu-smoke.log
+            out/SHA256SUMS
+      - name: Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "Android16 KSU VM $GITHUB_REF_NAME" \
+            --notes "GKI android16-6.12 kernel + real KernelSU (CONFIG_KSU=y, built-in) for QEMU virt/aarch64. QEMU smoke log in assets. GSI desktop not verified; see docs/GSI.md." \
+            out/Image out/Image.gz out/kernel.config out/initramfs.cpio.gz \
+            out/android16-ksu-vm.apk out/android16-ksu-vm-scripts.tar.gz \
+            out/qemu-smoke.log out/SHA256SUMS || \
+          gh release upload "$GITHUB_REF_NAME" --clobber \
+            out/Image out/Image.gz out/kernel.config out/initramfs.cpio.gz \
+            out/android16-ksu-vm.apk out/android16-ksu-vm-scripts.tar.gz \
+            out/qemu-smoke.log out/SHA256SUMS
