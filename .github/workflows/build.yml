@@ -1,7 +1,6 @@
 name: Build GKI KernelSU kernel
 on:
   push:
-    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 permissions:
@@ -28,7 +27,7 @@ jobs:
             sudo ln -sf /usr/bin/$t-19 /usr/local/bin/$t || true
           done
           clang --version; ld.lld --version
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ccache
           key: ccache-${{ hashFiles('config/ksu-vm.fragment', 'scripts/build-kernel.sh') }}
@@ -41,6 +40,11 @@ jobs:
           ln -sf /usr/bin/ccache /tmp/clang-ccache 2>/dev/null || true
           bash scripts/build-kernel.sh
           ccache -s || true
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ hashFiles('config/ksu-vm.fragment', 'scripts/build-kernel.sh') }}-${{ github.run_id }}
       - name: Make initramfs
         run: bash scripts/make-initramfs.sh
       - name: Build skeleton APK
@@ -52,8 +56,9 @@ jobs:
         run: |
           touch out/qemu-smoke.log; tar -czf out/android16-ksu-vm-scripts.tar.gz scripts config app docs README.md
           cd out && sha256sum Image Image.gz initramfs.cpio.gz android16-ksu-vm.apk > SHA256SUMS
-          ls -lh out
+          ls -lh
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: android16-ksu-vm
           path: |
