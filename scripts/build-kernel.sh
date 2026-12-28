@@ -36,7 +36,11 @@ make O=out olddefconfig
 grep -E '^CONFIG_(KSU|KSU_DEBUG|KPROBES|VIRTIO_BLK|ANDROID_BINDER_IPC)=' out/.config
 grep -qx 'CONFIG_KSU=y' out/.config || { echo 'CONFIG_KSU not enabled'; exit 1; }
 
-make O=out -j"$JOBS" Image Image.gz
+# UAPI headers first so KernelSU preinit runner is built in.
+make O=out headers_install >/dev/null
+# KSU_KERNEL_DIR: with O=out, KSU's Kbuild derives a wrong relative
+# include path from $(src); pin it to the real checkout.
+make O=out -j"$JOBS" KSU_KERNEL_DIR="$WORK/KernelSU/kernel" Image Image.gz
 cp out/arch/arm64/boot/Image "$ROOT/out/Image"
 cp out/arch/arm64/boot/Image.gz "$ROOT/out/Image.gz"
 cp out/.config "$ROOT/out/kernel.config"

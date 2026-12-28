@@ -28,8 +28,19 @@ jobs:
             sudo ln -sf /usr/bin/$t-19 /usr/local/bin/$t || true
           done
           clang --version; ld.lld --version
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ hashFiles('config/ksu-vm.fragment', 'scripts/build-kernel.sh') }}
+          restore-keys: ccache-
       - name: Build kernel (android16-6.12 + KernelSU v3.3.2)
-        run: bash scripts/build-kernel.sh
+        run: |
+          sudo apt-get install -y --no-install-recommends ccache
+          export PATH="/usr/lib/ccache:$PATH"
+          export CCACHE_DIR="$HOME/.cache/ccache" CCACHE_MAXSIZE=4G
+          ln -sf /usr/bin/ccache /tmp/clang-ccache 2>/dev/null || true
+          bash scripts/build-kernel.sh
+          ccache -s || true
       - name: Make initramfs
         run: bash scripts/make-initramfs.sh
       - name: QEMU smoke test (kernel boot + KernelSU flag)
