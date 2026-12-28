@@ -8,7 +8,7 @@ PLATFORM="$(ls -d "$SDK"/platforms/android-*/ | sort -V | tail -1)"
 echo "build-tools=$BT platform=$PLATFORM"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/classes" "$ROOT/out"
-javac -source 17 -target 17 -cp "$PLATFORM/android.jar" -d "$WORK/classes" \
+javac -encoding UTF-8 -source 17 -target 17 -cp "$PLATFORM/android.jar" -d "$WORK/classes" \
   "$ROOT/app/src/app/android16ksuvm/MainActivity.java"
 "$BT/d8" --lib "$PLATFORM/android.jar" --output "$WORK" \
   $(find "$WORK/classes" -name '*.class')
