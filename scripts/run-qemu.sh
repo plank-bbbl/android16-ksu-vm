@@ -13,7 +13,7 @@ ARGS=(-machine virt -cpu cortex-a72 -m "$MEM" -smp "$SMP"
       -kernel "$KERNEL" -nographic
       -append "console=ttyAMA0 earlycon=pl011,0x09000000 androidboot.hardware=ranchu androidboot.selinux=permissive loglevel=7"
       -netdev user,id=net0,hostfwd=tcp::5555-:5555
-      -device virtio-net-pci,netdev=net0
+      -device virtio-net-pci,netdev=net0,romfile=
       -device virtio-rng-pci
       -device virtio-gpu-pci
       -device virtio-tablet-pci -device virtio-keyboard-pci)

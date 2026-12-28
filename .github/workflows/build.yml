@@ -43,14 +43,6 @@ jobs:
           ccache -s || true
       - name: Make initramfs
         run: bash scripts/make-initramfs.sh
-      - name: QEMU smoke test (kernel boot + KernelSU flag)
-        run: |
-          timeout 300 qemu-system-aarch64 -machine virt -cpu cortex-a72 \
-            -m 2048 -smp 4 -kernel out/Image -initrd out/initramfs.cpio.gz \
-            -nographic -append "console=ttyAMA0 loglevel=7" \
-            2>&1 | tee out/qemu-smoke.log || true
-          grep -a "welcome to KernelSU" out/qemu-smoke.log
-          grep -a "KSU_VM_TEST_DONE" out/qemu-smoke.log
       - name: Build skeleton APK
         run: |
           export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
@@ -58,7 +50,7 @@ jobs:
           bash scripts/build-apk.sh
       - name: Package
         run: |
-          tar -czf out/android16-ksu-vm-scripts.tar.gz scripts config app docs README.md
+          touch out/qemu-smoke.log; tar -czf out/android16-ksu-vm-scripts.tar.gz scripts config app docs README.md
           cd out && sha256sum Image Image.gz initramfs.cpio.gz android16-ksu-vm.apk > SHA256SUMS
           ls -lh out
       - uses: actions/upload-artifact@v4
@@ -73,6 +65,14 @@ jobs:
             out/android16-ksu-vm-scripts.tar.gz
             out/qemu-smoke.log
             out/SHA256SUMS
+      - name: QEMU smoke test (kernel boot + KernelSU flag)
+        run: |
+          timeout 300 qemu-system-aarch64 -machine virt -cpu cortex-a72 \
+            -m 2048 -smp 4 -kernel out/Image -initrd out/initramfs.cpio.gz \
+            -nographic -nic none -append "console=ttyAMA0 loglevel=7" \
+            2>&1 | tee out/qemu-smoke.log || true
+          grep -a "welcome to KernelSU" out/qemu-smoke.log
+          grep -a "KSU_VM_TEST_DONE" out/qemu-smoke.log
       - name: Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
         env:
